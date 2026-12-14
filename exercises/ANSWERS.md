@@ -57,10 +57,12 @@ Kết quả với embedding trigram offline, 16 cặp:
 
 ## Bài 6 · Log sampling
 
-1. 
-2. 
-3. 
-4. 
+Output: 50,000 log → giữ 8,538 (**giảm 5.9x**); ERROR giữ được 98/98; ở 1M log/ngày, 4 KB/log, cost log giảm từ $2.10/ngày xuống $0.36/ngày.
+
+1. Giảm **5.9 lần**, thấp hơn mức 10–100x trên slide vì tập giả lập có tỉ lệ trace "bất thường" rất cao: 567/5,000 trace (11.3%) phải giữ 100% (272 có WARN, 98 có ERROR, 176 chậm hơn 10s, 45 cost > $1, có trùng nhau). Riêng nhóm này đóng góp 5,670 log, tức **66% số log giữ lại**. Nhóm trace bình thường (44,330 log) chỉ giữ 2,868 (~6.5%, tương đương giảm ~15x). Thêm vào đó mỗi trace chỉ có 10 log với 60% là INFO (giữ 10%), không có nhiều DEBUG chi tiết. Ở production, tỉ lệ lỗi thường dưới 1% và agent loop sinh hàng trăm log DEBUG mỗi trace, nên mức giảm mới chạm 10–100x. Mức giảm phụ thuộc trực tiếp vào tỉ lệ trace phải giữ.
+2. Để giữ hoặc bỏ **cả trace một cách nhất quán**. Một trace agent chỉ có ích khi đọc liền mạch: bước lập kế hoạch → tool call → kết quả → câu trả lời. Tung đồng xu riêng cho từng log sẽ giữ ngẫu nhiên vài bước rời rạc của rất nhiều trace, không trace nào đọc được trọn vẹn. Với `bucket(trace_id)` dùng chung, các rate lồng nhau: trace có bucket < 0.01 giữ cả INFO lẫn DEBUG, trace < 0.10 giữ đủ INFO. Hàm này còn deterministic, nên các service khác nhau (gateway, agent, tool) tự quyết định giống nhau mà không cần trao đổi, và chạy lại cho kết quả như cũ.
+3. Head sampling quyết định ngay khi trace **bắt đầu**, lúc chưa biết trace sẽ chậm, tốn kém hay lỗi. Với tỉ lệ 10%, nó sẽ bỏ ~90% trong số 176 trace chậm và 45 trace cost > $1, đúng những trace cần nhất để debug latency (vòng lặp tool, retry, cold start) và cost (agent loop chạy mất kiểm soát, context phình to). Lỗi xảy ra ở bước sau cũng mất ngữ cảnh của các bước trước. Tail sampling buffer cả trace rồi mới quyết định khi đã biết latency, cost và level cao nhất.
+4. Giữ ngân sách bằng cách tách "pattern" khỏi "log đầy đủ": (a) thêm một bucket nhỏ cố định (ví dụ 0.5–1% trace bình thường) giữ **trọn vẹn** mọi log, đủ để xem pattern mà chỉ tăng ~1% volume; (b) với phần còn lại, chuyển log thành **metric/aggregate** (số bước, số tool call, token, latency từng bước theo feature) rẻ hơn index từng event nhiều; (c) bật sampling cao tạm thời có thời hạn cho một tenant/feature/trace_id cụ thể khi đang điều tra; (d) đưa log mẫu vào tier rẻ (archive/ingest-only, không index, Datadog Flex Logs hoặc S3) và chỉ rehydrate khi cần. Theo dõi cost log hằng ngày so với ngân sách và tự hạ rate khi vượt.
 
 ## Bài 7 · Cut-validation gate
 
