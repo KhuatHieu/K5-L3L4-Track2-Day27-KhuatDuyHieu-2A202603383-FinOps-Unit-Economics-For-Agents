@@ -23,10 +23,12 @@ Output lưu ở `showback.md`. Spend prod tổng $0.3237 (đã loại req-006 �
 
 ## Bài 3 · Routing & cascade theo Pareto
 
-1. 
-2. 
-3. 
-4. 
+Kết quả quét lưu ở `pareto.csv`. Baseline 100% Sonnet: resolution 98.3%, $0.00819/resolved.
+
+1. Với gate 90%, ngưỡng được chọn là **0.6**: escalate 17.4%, resolution 90.5%, **$0.00199/resolved**. So với gọi thẳng Sonnet là tiết kiệm **≈75.6%** cost per resolved ticket ($0.00199 so với $0.00819). Đổi lại resolution giảm từ 98.3% xuống 90.5%, tức thêm ~78 ticket trên 1.000 không được giải quyết. Đó là lý do câu 2 quan trọng.
+2. Với `human_cost_usd=1.5`, ngưỡng tối ưu nhảy lên **1.0** ($0.03454/resolved) và đường Pareto chỉ còn đúng một điểm này. Ngưỡng 0.6 lúc này tốn $0.15945/resolved, đắt gấp 4.6 lần. Lý do: mỗi ticket không giải quyết được tốn $1.50, gấp ~500 lần một call Sonnet (~$0.003), nên mỗi điểm phần trăm resolution đáng giá hơn mọi khoản tiết kiệm token. Hơn nữa, ngay cả ngưỡng 1.0 vẫn đắt hơn gọi thẳng Sonnet ($0.03413), vì vậy khi escalation đắt, cấu hình đúng là **bỏ cascade, gọi thẳng Sonnet**.
+3. Ở ngưỡng **1.0** (human cost = 0): mọi ticket đều escalate, nên mỗi ticket trả Haiku **và** Sonnet. Cost $0.00860/resolved so với $0.00819 của Sonnet-only (đắt hơn ~5%) mà resolution bằng nhau (98.3%), vì câu trả lời cuối luôn đến từ Sonnet. Call Haiku thành chi phí chìm không mang lại gì. Tổng quát, cascade chỉ có lời khi tỉ lệ ticket Haiku tự xử lý đủ lớn để bù cost Haiku trả thêm cho những ticket bị escalate. Ở ngưỡng 0.9 (escalate 70.7%) vẫn rẻ hơn ($0.00620), nhưng nếu ngưỡng tiến gần 1.0 lợi thế biến mất.
+4. Trước khi lên production cần kiểm: (a) tập eval lấy từ traffic thật, đủ lớn, phân tầng theo loại ticket/tenant/ngôn ngữ, có khoảng tin cậy cho resolution 90.5% (sát gate 90%, dễ trượt); (b) confidence của Haiku có được calibrate trên dữ liệu thật hay không (bộ giả lập giả định confidence tách rõ ticket dễ và khó); (c) định nghĩa "resolved" thống nhất với nghiệp vụ, đo cả CSAT/tỉ lệ ticket mở lại chứ không chỉ đúng/sai; (d) latency p95 của nhánh escalate (hai call nối tiếp) có còn trong SLO; (e) chi phí human escalation thật, vì câu 2 cho thấy nó đảo ngược quyết định; (f) shadow/canary một phần traffic và theo dõi drift sau khi ship.
 
 ## Bài 4 · Prompt caching
 
