@@ -15,9 +15,11 @@ Output (`cost_ledger.txt`): RAG Sonnet $0.0214; A · Sonnet $0.0100/call, $0.165
 
 ## Bài 2 · Visibility & attribution
 
-1. 
-2. 
-3. 
+Output lưu ở `showback.md`. Spend prod tổng $0.3237 (đã loại req-006 ở dev và req-011 ở staging).
+
+1. Tenant tốn nhất là **acme: $0.1320 (40.8%)**, theo sau là lawfirm $0.1160 (35.8%) và startup_x $0.0487 (15.1%). Nhóm `(untagged)` theo tenant là $0.0270 (8.3%, req-012 không có tag tenant và `team_id` null). Khoảng cách acme với lawfirm là $0.016, nhỏ hơn phần untagged, nên nếu $0.027 đó thuộc về lawfirm thì thứ hạng đảo ngược. Vì vậy câu trả lời chỉ đáng tin sau khi kéo untagged về gần 0. Ngoài ra req-010 chỉ được gán cho lawfirm nhờ fallback `team_id`, không phải nhờ tag. Theo feature, `(untagged)` là $0.018 (5.6%, req-008) và tỉ lệ spend prod thiếu tag bắt buộc là **5.8%** (req-007 thiếu `user_id`, req-008 thiếu `feature`).
+2. Gateway tự điền những gì nó biết chắc và chỉ chặn khi không suy ra được: lấy `model` từ request, `user_id` và `tenant` từ API key/virtual key (mỗi key gắn với một team/tenant, giống `team_id` của LiteLLM), `env` từ key hoặc endpoint. `feature` bắt buộc client gửi; mỗi service có một default feature gắn vào key của nó. Request thiếu tag ở prod trả lỗi 400 rõ ràng (như `finops_trace_tagging.py`), còn dev/staging chỉ cảnh báo. Triển khai theo hai bước: chế độ log-only một tuần để đo request nào sẽ bị chặn, sửa client, rồi mới bật enforce. Như vậy không chặn nhầm request hợp lệ.
+3. Bắt đầu bằng **showback**: dữ liệu mới có 5.8% spend thiếu tag và 8.3% spend không xác định được tenant, chưa đủ chính xác để tính tiền. Showback cho tenant thấy số liệu, tạo áp lực sửa tag mà không gây tranh chấp hoá đơn. Rủi ro: showback không có hậu quả tài chính nên team có thể phớt lờ, cost không giảm. Cần đặt mốc chuyển sang chargeback (ví dụ khi untagged < 2% trong 2 tháng liên tiếp) và có người chịu trách nhiệm cho mỗi dòng.
 
 ## Bài 3 · Routing & cascade theo Pareto
 
