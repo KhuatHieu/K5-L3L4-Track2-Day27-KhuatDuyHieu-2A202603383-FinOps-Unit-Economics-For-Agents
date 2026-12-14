@@ -41,10 +41,19 @@ Output: không cache $0.02140/req (≈$64,200/tháng ở 100k req/ngày); cache 
 
 ## Bài 5 · Semantic-cache trap
 
-1. 
-2. 
-3. 
-4. (tuỳ chọn)
+Kết quả với embedding trigram offline, 16 cặp:
+
+| Ngưỡng | Hits | False hits | False-hit rate | Có entity guard |
+|---:|---:|---:|---:|---|
+| 0.80 | 11 | 8 | 73% | 3 hits, 0 false |
+| 0.85 | 8 | 7 | 88% | 1 hit, 0 false |
+| 0.90 | 7 | 6 | 86% | 1 hit, 0 false |
+| 0.95 | 0 | 0 | 0% | 0 hits |
+
+1. Ở ngưỡng 0.85, false-hit rate là **88%** (7/8 hit là sai). Chỉ 1 hit đúng ("giao hàng vào chủ nhật"), còn 7 near-miss khác một chữ số trong mã đơn, số điện thoại hoặc mã giảm giá (similarity 0.89–0.93) đều bị trả nhầm câu trả lời cache. Hậu quả: khách nhận trạng thái giao hàng, hoàn tiền, phí ship của **đơn người khác**; hủy hay đổi địa chỉ nhầm đơn; được báo mã SALE20 còn hạn dựa trên SALE50. Đây vừa là lỗi nghiệp vụ, vừa là rò rỉ dữ liệu cá nhân (số điện thoại → danh sách đơn của người khác), và khách không có cách nào phát hiện vì câu trả lời trông hoàn toàn hợp lý.
+2. Ở 0.95 false hit về 0 nhưng **hit cũng về 0**: cache không còn tác dụng, chỉ thêm latency và chi phí embedding. Near-miss lại có similarity *cao hơn* phần lớn paraphrase thật (SALE50/SALE20 là 0.930, còn "đổi trả hàng lỗi" chỉ 0.509), nên không có ngưỡng nào tách được hai nhóm. Similarity đo độ giống bề mặt, không đo "câu trả lời có còn đúng". Ngưỡng là một trục sai để sửa lỗi này; cần thêm điều kiện về nội dung (entity guard), hoặc chỉ cache những câu không phụ thuộc vào entity.
+3. Guard chỉ nhìn từ có chữ số, nên bỏ sót: **phủ định / đảo nghĩa** ("có được đổi trả" và "không được đổi trả", "đã giao" và "chưa giao"); **ngày giờ, số lượng viết bằng chữ** ("thứ hai" và "thứ ba", "hai món" và "ba món", "tháng sau"); **entity không có chữ số** (tên sản phẩm, thành phố, hạng thành viên "Vàng" và "Bạc", email); **ngữ cảnh người dùng** (cùng câu "đơn của tôi ở đâu?" nhưng hai khách khác nhau, cần đưa user_id/tenant vào khoá cache); và **thời gian** (câu trả lời đúng hôm qua đã cũ, như tồn kho, khuyến mãi). Ngược lại, guard cũng chặn nhầm khi cùng entity viết khác ("#48213" và "48 213").
+4. (tuỳ chọn) Chưa đo được vì máy không có `GEMINI_API_KEY`. Dự đoán: embedding thật đẩy paraphrase lên cao (ví dụ 0.509 có thể lên >0.9), nhưng near-miss chỉ khác 1–2 chữ số thì gần như giống hệt về ngữ nghĩa nên vẫn ~0.95+. Hai nhóm vẫn chồng lên nhau, và vì hit rate tổng tăng, đội dễ tin cache "hoạt động tốt" rồi hạ ngưỡng; **bẫy nặng thêm** vì khó thấy hơn. Entity guard vẫn cần thiết.
 
 ## Bài 6 · Log sampling
 
