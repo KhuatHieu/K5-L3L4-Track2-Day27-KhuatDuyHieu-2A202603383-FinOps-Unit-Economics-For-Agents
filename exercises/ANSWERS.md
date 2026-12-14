@@ -32,10 +32,12 @@ Kết quả quét lưu ở `pareto.csv`. Baseline 100% Sonnet: resolution 98.3%,
 
 ## Bài 4 · Prompt caching
 
-1. 
-2. 
-3. 
-4. (tuỳ chọn)
+Output: không cache $0.02140/req (≈$64,200/tháng ở 100k req/ngày); cache hit 80% $0.01004/req (≈$30,120/tháng, giảm 53%). Mô phỏng 10 request: prefix ổn định trước 9 hit / 1 miss, order ID lên đầu 2 hit / 8 miss.
+
+1. Với Sonnet, hit rate hoà vốn là **20.8%** với TTL 5 phút (h = 0.25/1.20) và **51.3%** với TTL 1 giờ (h = 1/1.95). TTL 1h có write premium 2x (so với 1.25x) nên cần hit rate cao hơn nhiều mới có lời. Chỉ nên trả thêm cho TTL 1h khi traffic thưa hơn 5 phút giữa hai request cùng prefix (ban đêm, tenant nhỏ, batch job chạy theo giờ, agent loop có tool call chạy lâu): khi đó TTL 5m gần như toàn miss và trả write 1.25x liên tục, còn TTL 1h vẫn giữ được hit rate trên 51%. Nếu traffic dày (request cách nhau dưới 5 phút) thì TTL 5m tự được làm mới và rẻ hơn: ở hit 90% là $0.00812 so với $0.00932 của 1h.
+2. Prefix cache khớp theo từng token từ đầu prompt. Khi order ID (khác nhau mỗi đơn) đứng đầu, prefix của mỗi request khác nhau ngay từ segment đầu tiên (`shared_prefix_tokens` = 0), nên khoá cache gần như không bao giờ lặp lại. Chỉ hit khi cùng một đơn hỏi lại (2/10 trong mô phỏng). Nhưng breakpoint vẫn đặt sau 8,020 token nên mỗi miss vẫn **ghi** cả prefix với hệ số 1.25x. Kết quả ở hit 20%: $0.02156/req, **đắt hơn không cache** ($0.02140), dưới ngưỡng hoà vốn 20.8%. Đó là ứng viên `cut_prefix_order_id_first` ở bài 7.
+3. Ở hit 80%, input chỉ còn ≈$0.00504/req, còn output 500 token × $10/MTok = $0.005, tức **output ≈ 50%** cost request (trước khi cache chỉ ~23%). Cache không giảm được output, nên đòn bẩy tiếp theo là: giới hạn độ dài output (`max_tokens`, yêu cầu trả lời ngắn, structured output), cắt reasoning token không cần thiết, route câu dễ sang model rẻ hơn (cascade bài 3), dùng Batch API (-50%) cho việc không cần realtime, và semantic cache để bỏ hẳn call cho câu lặp lại (nhưng cẩn thận bẫy ở bài 5).
+4. (tuỳ chọn) Chưa thực hiện: thí nghiệm cần chạy llama.cpp local, ngoài phạm vi phần offline của bài tập.
 
 ## Bài 5 · Semantic-cache trap
 
