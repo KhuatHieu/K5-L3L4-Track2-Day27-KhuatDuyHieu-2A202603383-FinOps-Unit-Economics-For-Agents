@@ -66,7 +66,16 @@ Output: 50,000 log → giữ 8,538 (**giảm 5.9x**); ERROR giữ được 98/98
 
 ## Bài 7 · Cut-validation gate
 
-1. 
-2. 
-3. 
-4. 
+Kết quả chạy 4 ứng viên lưu ở `gate_results.txt` (SLO: eval ≥ 0.90, giảm ≤ 0.02, p95 latency ≤ 4000 ms, p95 TTFT ≤ 800 ms):
+
+| Ứng viên | Eval | p95 latency | p95 TTFT | Cost | Kết quả |
+|---|---:|---:|---:|---:|---|
+| Cascade ngưỡng 0.6 | 0.905 | 3900 ms | 700 ms | −76% | **PASS** (exit 0) |
+| 100% Haiku | 0.818 | 1900 ms | 300 ms | −94% | FAIL: `eval_below_min`, `eval_regression` |
+| Cache, order ID lên đầu | 0.920 | 3350 ms | 560 ms | +11% | FAIL: `no_savings` |
+| Scale-to-zero ban đêm | 0.920 | 9400 ms | 8900 ms | −17% | FAIL: `latency_p95`, `ttft_p95` |
+
+1. Rẻ nhất là **100% Haiku** ($0.00049/resolved, giảm 94%). Nó bị loại vì eval score 0.818 thấp hơn ngưỡng tối thiểu 0.90 và giảm 0.102 so với baseline (giới hạn cho phép 0.02). Cứ 1.000 ticket thì thêm ~100 ticket không được giải quyết; như bài 1 và bài 3 cho thấy, chi phí escalation sang người sẽ nuốt hết khoản tiết kiệm token. Ứng viên qua gate là cascade 0.6, nhưng nó **sát mọi ngưỡng** (eval 0.905/0.90, giảm 0.015/0.02, latency 3900/4000 ms, TTFT 700/800 ms), nên cần canary và theo dõi kỹ sau khi ship.
+2. Fail do cold start: 2/20 request (10%) ban đêm đi vào lúc instance đang ở 0, TTFT ~9 s. Cách giữ phần lớn tiết kiệm: **giữ một replica ấm tối thiểu (min replicas = 1) thay vì về 0**, chỉ scale các replica còn lại về 0. Chi phí một replica nhỏ ban đêm thấp hơn nhiều so với cả cụm. Kết hợp thêm: (a) **fallback sang API provider** (Sonnet) khi không có instance sẵn, request ban đêm được phục vụ ngay trong lúc pod khởi động; (b) pre-warm theo lịch trước giờ có traffic và giảm thời gian load model (image có sẵn weight, snapshot/lazy loading). Sau đó chạy lại gate để kiểm p95 TTFT ≤ 800 ms.
+3. Mục đích của lần cắt là giảm cost, nên một thay đổi không giảm cost chỉ mang lại rủi ro và độ phức tạp, không có lợi ích. Ở đây cache được bật nhưng thứ tự prefix sai (bài 4), nên hit rate gần 0 mà vẫn trả write premium 1.25x: cost per resolved **tăng 11%** ($0.0091 so với $0.00819). Eval và latency không đổi nên nếu gate chỉ kiểm chất lượng thì thay đổi này đi qua và âm thầm đốt thêm tiền. Gate phải kiểm cả chiều cost để bắt những "tối ưu" phản tác dụng, và dùng `>=` để thay đổi không tạo ra tiết kiệm cũng không được ship với danh nghĩa cắt cost.
+4. Gắn ở hai chỗ: (a) **CI trên mọi PR đổi cấu hình** ảnh hưởng cost (router/ngưỡng cascade, model, prompt template và thứ tự prefix, cấu hình cache, autoscaling), chạy eval offline trên tập chuẩn rồi gọi `gate.py`, exit code 1 chặn merge; (b) **trước khi promote canary lên 100%**, chạy lại gate trên số liệu canary thật (latency, TTFT, cost từ trace đã tag ở bài 2) và tự rollback nếu FAIL. Quyền override thuộc về người chịu trách nhiệm SLO (product/service owner cùng on-call lead), không phải người viết thay đổi. Override phải ghi lý do và thời hạn, có ticket theo dõi, và được ghi log để FinOps/eng review hằng tuần. Riêng `eval_below_min` không nên cho override vì đó là chất lượng phục vụ khách hàng.
